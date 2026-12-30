@@ -244,12 +244,25 @@ if page == "Dashboard":
     all_orders = load_orders(member_only=not is_admin)
     total_orders = len(all_orders)
     processing = sum(1 for o in all_orders if o["laundry_status"] == "Diproses")
-    c1, c2 = st.columns(2 if not is_admin else 3)
+    if is_admin:
+    c1, c2, c3 = st.columns(3)
+
     c1.metric("Total Pesanan", total_orders)
     c2.metric("Pesanan Diproses", processing)
-    if is_admin:
-        paid_income = sum(o["total"] for o in load_orders() if o["payment_status"] == "Lunas")
-        c3.metric("Total Pendapatan", money(paid_income))
+
+    paid_income = sum(
+        o["total"]
+        for o in load_orders()
+        if o["payment_status"] == "Lunas"
+    )
+
+    c3.metric("Total Pendapatan", money(paid_income))
+
+else:
+    c1, c2 = st.columns(2)
+
+    c1.metric("Total Pesanan", total_orders)
+    c2.metric("Pesanan Diproses", processing)
     st.markdown("<div class='panel'><h3>Selamat datang di Smart Laundry!</h3><p>Kelola layanan laundry dengan lebih mudah dan praktis.</p></div>", unsafe_allow_html=True)
     st.subheader("Pesanan Terbaru")
     if all_orders:
