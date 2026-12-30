@@ -186,7 +186,7 @@ if current_user() is None:
                     st.rerun()
                 else:
                     st.error("Username atau password salah.")
-            st.info("Login Admin awal: username **admin**, password **admin123**. Ganti password admin setelah masuk.")
+            st.info("TUNG TUNG SAHUR")
         with tab_register:
             with st.form("register_form"):
                 name = st.text_input("Nama lengkap")
