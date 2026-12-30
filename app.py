@@ -238,46 +238,58 @@ def load_orders(member_only=False):
 
 def refresh():
     st.rerun()
-
 # ---------------- DASHBOARD ----------------
 if page == "Dashboard":
     all_orders = load_orders(member_only=not is_admin)
+
     total_orders = len(all_orders)
-    processing = sum(1 for o in all_orders if o["laundry_status"] == "Diproses")
-    if is_admin:
-    c1, c2, c3 = st.columns(3)
 
-    c1.metric("Total Pesanan", total_orders)
-    c2.metric("Pesanan Diproses", processing)
-
-    paid_income = sum(
-        o["total"]
-        for o in load_orders()
-        if o["payment_status"] == "Lunas"
+    processing = sum(
+        1 for o in all_orders
+        if o["laundry_status"] == "Diproses"
     )
 
-    c3.metric("Total Pendapatan", money(paid_income))
+    if is_admin:
+        c1, c2, c3 = st.columns(3)
 
-else:
-    c1, c2 = st.columns(2)
+        c1.metric("Total Pesanan", total_orders)
+        c2.metric("Pesanan Diproses", processing)
 
-    c1.metric("Total Pesanan", total_orders)
-    c2.metric("Pesanan Diproses", processing)
+        paid_income = sum(
+            o["total"]
+            for o in load_orders()
+            if o["payment_status"] == "Lunas"
+        )
 
-else:
-    c1, c2 = st.columns(2)
+        c3.metric("Total Pendapatan", money(paid_income))
 
-    c1.metric("Total Pesanan", total_orders)
-    c2.metric("Pesanan Diproses", processing)
-    st.markdown("<div class='panel'><h3>Selamat datang di Smart Laundry!</h3><p>Kelola layanan laundry dengan lebih mudah dan praktis.</p></div>", unsafe_allow_html=True)
+    else:
+        c1, c2 = st.columns(2)
+
+        c1.metric("Total Pesanan", total_orders)
+        c2.metric("Pesanan Diproses", processing)
+
+    st.markdown(
+        "<div class='panel'><h3>Selamat datang di Smart Laundry!</h3>"
+        "<p>Kelola layanan laundry dengan lebih mudah dan praktis.</p></div>",
+        unsafe_allow_html=True
+    )
+
     st.subheader("Pesanan Terbaru")
+
     if all_orders:
         rows = [{
-            "ID": o["id"], "Pelanggan": o["customer_name"], "Layanan": o["service"],
-            "Berat": f"{o['weight']:g} kg", "Total": money(o["total"]),
-            "Pembayaran": o["payment_status"], "Status": o["laundry_status"]
+            "ID": o["id"],
+            "Pelanggan": o["customer_name"],
+            "Layanan": o["service"],
+            "Berat": f"{o['weight']:g} kg",
+            "Total": money(o["total"]),
+            "Pembayaran": o["payment_status"],
+            "Status": o["laundry_status"]
         } for o in all_orders[:5]]
+
         st.dataframe(rows, use_container_width=True, hide_index=True)
+
     else:
         st.info("Belum ada pesanan.")
 
