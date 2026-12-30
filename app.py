@@ -263,6 +263,12 @@ else:
 
     c1.metric("Total Pesanan", total_orders)
     c2.metric("Pesanan Diproses", processing)
+
+else:
+    c1, c2 = st.columns(2)
+
+    c1.metric("Total Pesanan", total_orders)
+    c2.metric("Pesanan Diproses", processing)
     st.markdown("<div class='panel'><h3>Selamat datang di Smart Laundry!</h3><p>Kelola layanan laundry dengan lebih mudah dan praktis.</p></div>", unsafe_allow_html=True)
     st.subheader("Pesanan Terbaru")
     if all_orders:
