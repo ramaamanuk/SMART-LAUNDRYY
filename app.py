@@ -215,7 +215,17 @@ with st.sidebar:
     st.markdown("# 🧺 Smart Laundry")
     st.caption(f"{user['name']} · {'Admin' if is_admin else 'Member'}")
     st.divider()
-    pages = ["Dashboard", "Kelola Pesanan", "Daftar Member", "Pengaturan QRIS"] if is_admin else ["Dashboard", "Buat Pesanan", "Riwayat Pesanan", "Akun Saya"]
+    pages = [
+    "Dashboard",
+    "Kelola Pesanan",
+    "Daftar Member",
+    "Pengaturan Pembayaran"
+] if is_admin else [
+    "Dashboard",
+    "Buat Pesanan",
+    "Riwayat Pesanan",
+    "Akun Saya"
+]
     for page in pages:
         if st.button(page, key=f"nav_{page}", use_container_width=True):
             st.session_state.page = page
@@ -294,45 +304,194 @@ if page == "Dashboard":
         st.info("Belum ada pesanan.")
 
 # ---------------- CREATE ORDER ----------------
+
 elif page == "Buat Pesanan" and not is_admin:
-    st.markdown("<div class='panel'><h3>Form Pesanan Laundry</h3><p class='small-note'>Isi data laundry yang ingin dicuci.</p></div>", unsafe_allow_html=True)
-    with st.form("order_form"):
-        customer_name = st.text_input("Nama pelanggan", value=user["name"])
-        weight = st.number_input("Berat laundry (kg)", min_value=1.0, max_value=1000.0, value=1.0, step=0.5)
-        service = st.selectbox("Jenis layanan", ["Reguler", "Express"])
-        method = st.selectbox("Metode pembayaran", ["Tunai", "Transfer", "QRIS"])
-        proof_upload = st.file_uploader("Bukti pembayaran (untuk Transfer/QRIS)", type=["png","jpg","jpeg","webp"])
-        submitted = st.form_submit_button("Buat Pesanan", use_container_width=True)
-    rate = 5000 if service == "Reguler" else 8000
+
+    st.markdown("""
+    <div class='panel'>
+        <h3>Form Pesanan Laundry</h3>
+        <p class='small-note'>Isi data laundry yang ingin dicuci.</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    customer_name = st.text_input(
+        "Nama pelanggan",
+        value=user["name"]
+    )
+
+    weight = st.number_input(
+        "Berat laundry (kg)",
+        min_value=0.5,
+        max_value=1000.0,
+        value=1.0,
+        step=0.5
+    )
+
+    service_label = st.selectbox(
+        "Jenis layanan",
+        [
+            "Reguler — Rp5.000/kg",
+            "Express — Rp8.000/kg"
+        ]
+    )
+
+    if service_label.startswith("Reguler"):
+        service = "Reguler"
+        rate = 5000
+    else:
+        service = "Express"
+        rate = 8000
+
+    # Perhitungan harga otomatis
     subtotal = int(weight * rate)
     discount = int(subtotal * 0.10) if subtotal >= 50000 else 0
     total = subtotal - discount
-    st.markdown(f"**Subtotal:** {money(subtotal)}  \n**Diskon:** {money(discount)}  \n### Total: {money(total)}")
+
+    st.markdown("### Rincian Pembayaran")
+
+    col1, col2 = st.columns(2)
+
+    col1.metric("Harga per kg", money(rate))
+    col2.metric("Berat Laundry", f"{weight:g} kg")
+
+    st.write(f"Subtotal: {money(subtotal)}")
+    st.write(f"Diskon: {money(discount)}")
+
+    st.success(f"TOTAL PEMBAYARAN: {money(total)}")
+
+    st.divider()
+
+    # Pilihan metode pembayaran
+    method = st.selectbox(
+        "Metode pembayaran",
+        ["Tunai", "Transfer", "QRIS"]
+    )
+
     if method == "QRIS":
+
+        st.subheader("Pembayaran QRIS")
+
         qris_path = get_setting("qris_path")
-        st.subheader("Scan QRIS untuk membayar")
+
         if qris_path and (APP_DIR / qris_path).exists():
-            st.image(str(APP_DIR / qris_path), width=260)
+            st.image(
+                str(APP_DIR / qris_path),
+                caption="Scan QRIS untuk membayar",
+                width=280
+            )
         else:
             st.warning("QRIS belum diunggah oleh Admin.")
-    if submitted:
-        proof_path = None
-        payment_status = "Belum Dibayar" if method == "Tunai" else "Menunggu Verifikasi"
-        if proof_upload:
-            proof_path = save_upload(proof_upload, "proof")
-            if proof_path is None:
-                st.stop()
-        elif method in ["QRIS", "Transfer"]:
-            payment_status = "Belum Dibayar"
-        with db() as conn:
-            conn.execute("""
-                INSERT INTO orders(username,customer_name,weight,service,rate,subtotal,discount,total,
-                payment_method,payment_status,laundry_status,proof_path,created_at)
-                VALUES(?,?,?,?,?,?,?,?,?,?, 'Menunggu',?,?)
-            """, (user["username"], customer_name.strip(), weight, service, rate, subtotal, discount,
-                  total, method, payment_status, proof_path, datetime.now().strftime("%d-%m-%Y %H:%M")))
-        st.success("Pesanan berhasil dibuat.")
-        st.rerun()
+
+    elif method == "Transfer":
+
+        st.subheader("Informasi Transfer Bank")
+
+        bank_name = get_setting("bank_name")
+        bank_account = get_setting("bank_account")
+        bank_holder = get_setting("bank_holder")
+
+        if bank_name and bank_account and bank_holder:
+
+            st.info(f"""
+            **Bank:** {bank_name}
+
+            **Nomor Rekening:** {bank_account}
+
+            **Atas Nama:** {bank_holder}
+
+            **Total Transfer:** {money(total)}
+            """)
+
+        else:
+            st.warning(
+                "Informasi rekening belum ditambahkan oleh Admin."
+            )
+
+    proof_upload = None
+
+    if method in ["Transfer", "QRIS"]:
+        proof_upload = st.file_uploader(
+            "Upload bukti pembayaran",
+            type=["png", "jpg", "jpeg", "webp"],
+            key="member_payment_proof"
+        )
+
+    if st.button("Buat Pesanan", use_container_width=True):
+
+        if not customer_name.strip():
+            st.error("Nama pelanggan wajib diisi.")
+
+        elif method == "QRIS" and not get_setting("qris_path"):
+            st.error("QRIS belum tersedia.")
+
+        elif method == "Transfer" and not (
+            get_setting("bank_name")
+            and get_setting("bank_account")
+            and get_setting("bank_holder")
+        ):
+            st.error("Informasi rekening belum tersedia.")
+
+        else:
+
+            proof_path = None
+
+            if proof_upload is not None:
+                proof_path = save_upload(
+                    proof_upload,
+                    "proof"
+                )
+
+                if proof_path is None:
+                    st.stop()
+
+            if method == "Tunai":
+                payment_status = "Belum Dibayar"
+
+            elif proof_path:
+                payment_status = "Menunggu Verifikasi"
+
+            else:
+                payment_status = "Belum Dibayar"
+
+            with db() as conn:
+
+                conn.execute("""
+                    INSERT INTO orders(
+                        username,
+                        customer_name,
+                        weight,
+                        service,
+                        rate,
+                        subtotal,
+                        discount,
+                        total,
+                        payment_method,
+                        payment_status,
+                        laundry_status,
+                        proof_path,
+                        created_at
+                    )
+                    VALUES(
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, 'Menunggu', ?, ?
+                    )
+                """, (
+                    user["username"],
+                    customer_name.strip(),
+                    weight,
+                    service,
+                    rate,
+                    subtotal,
+                    discount,
+                    total,
+                    method,
+                    payment_status,
+                    proof_path,
+                    datetime.now().strftime("%d-%m-%Y %H:%M")
+                ))
+
+            st.success("Pesanan berhasil dibuat.")
+            st.rerun()
 
 # ---------------- ORDER MANAGEMENT ----------------
 elif page == "Kelola Pesanan" and is_admin:
@@ -399,26 +558,87 @@ elif page == "Daftar Member" and is_admin:
     else:
         st.info("Belum ada member terdaftar.")
 
-# ---------------- QRIS SETTINGS ----------------
-elif page == "Pengaturan QRIS" and is_admin:
-    st.subheader("Pengaturan QRIS")
-    st.write("Upload gambar QRIS agar dapat dilihat Member saat memilih pembayaran QRIS.")
-    uploaded_qris = st.file_uploader("Pilih gambar QRIS", type=["png","jpg","jpeg","webp"], key="qris_upload")
+
+# ---------------- PAYMENT SETTINGS ----------------
+
+elif page == "Pengaturan Pembayaran" and is_admin:
+
+    st.subheader("Pengaturan Pembayaran")
+
+    st.markdown("### Pengaturan QRIS")
+
+    uploaded_qris = st.file_uploader(
+        "Upload gambar QRIS",
+        type=["png", "jpg", "jpeg", "webp"],
+        key="admin_qris"
+    )
+
     if uploaded_qris:
-        st.image(uploaded_qris, width=260)
-    if st.button("Simpan QRIS"):
-        if uploaded_qris:
-            path = save_upload(uploaded_qris, "qris")
-            if path:
-                set_setting("qris_path", path)
-                st.success("QRIS berhasil disimpan.")
-                st.rerun()
+        st.image(uploaded_qris, width=250)
+
+    st.divider()
+
+    st.markdown("### Pengaturan Transfer Bank")
+
+    bank_name = st.text_input(
+        "Nama Bank",
+        value=get_setting("bank_name") or "",
+        key="admin_bank_name"
+    )
+
+    bank_account = st.text_input(
+        "Nomor Rekening",
+        value=get_setting("bank_account") or "",
+        key="admin_bank_account"
+    )
+
+    bank_holder = st.text_input(
+        "Nama Pemilik Rekening",
+        value=get_setting("bank_holder") or "",
+        key="admin_bank_holder"
+    )
+
+    if st.button(
+        "Simpan Pengaturan Pembayaran",
+        use_container_width=True
+    ):
+
+        if not bank_name.strip() or not bank_account.strip() or not bank_holder.strip():
+
+            st.error("Lengkapi semua informasi rekening.")
+
         else:
-            st.warning("Pilih gambar QRIS terlebih dahulu.")
+
+            set_setting("bank_name", bank_name.strip())
+            set_setting("bank_account", bank_account.strip())
+            set_setting("bank_holder", bank_holder.strip())
+
+            if uploaded_qris is not None:
+
+                path = save_upload(
+                    uploaded_qris,
+                    "qris"
+                )
+
+                if path:
+                    set_setting("qris_path", path)
+
+            st.success(
+                "Pengaturan pembayaran berhasil disimpan."
+            )
+
+            st.rerun()
+
     saved_qris = get_setting("qris_path")
+
     if saved_qris and (APP_DIR / saved_qris).exists():
-        st.caption("QRIS yang tersimpan saat ini:")
-        st.image(str(APP_DIR / saved_qris), width=260)
+
+        st.caption("QRIS yang tersimpan:")
+
+        st.image(
+            str(APP_DIR / saved_qris),
+            width=250
+        )
 
 # ---------------- ACCOUNT ----------------
 elif page == "Akun Saya" and not is_admin:
